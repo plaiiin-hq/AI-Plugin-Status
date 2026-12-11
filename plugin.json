@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "plaiiin-status",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Operate a Plaiiin Status server: model infrastructure, author probes, and triage a live board.",
   "author": {
     "name": "Plaiiin",

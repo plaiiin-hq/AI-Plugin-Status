@@ -1,6 +1,6 @@
 {
   "name": "plaiiin-status",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Operate a Plaiiin Status server: model infrastructure, author probes, and triage a live board.",
   "author": { "name": "Plaiiin" },
   "homepage": "https://github.com/plaiiin-hq/AI-Plugin-Status",

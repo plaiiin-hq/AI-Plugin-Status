@@ -36,6 +36,9 @@ export STATUS_URL=https://status.example.com
 export STATUS_API_KEY=twk_…
 ```
 
+Check the key with `bash scripts/status-key-check.sh` — read-only, one verdict line with the
+fix, distinct exit codes; both skills run it first in every session.
+
 See [`docs/setup.md`](docs/setup.md) for minting a key and choosing its roles — this
 matters more than it looks, because a key with `INFRA_ADMIN` can write probe scripts that
 execute on every monitored host.

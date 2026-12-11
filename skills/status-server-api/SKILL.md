@@ -1,12 +1,45 @@
 ---
 name: status-server-api
-description: Use when reading or driving a running Plaiiin Status server from Claude — checking what is currently red, reading the probe tree or a probe's history, marking a red node or todo as handled (with or without a ticket, through a tracker such as the Workflow server), or authoring probes, commands and their dashboard layouts (widgets, tiles) over the REST API. Covers X-API-Key auth, the /api/** boundary that makes wrong paths look like a login redirect, the role gate on probe authoring, and the version store that makes a plain save refuse. Also covers the credentials store — how a probe authenticates to what it monitors. Your own API key lives in ~/.plaiiin/status-server/env; read that before asking anyone for one.
+description: Use when reading or driving a running Plaiiin Status server from Claude — checking what is currently red, reading the probe tree or a probe's history, marking a red node or todo as handled (with or without a ticket, through a tracker such as the Workflow server), or authoring probes, commands and their dashboard layouts (widgets, tiles) over the REST API. Covers X-API-Key auth, the /api/** boundary that makes wrong paths look like a login redirect, the role gate on probe authoring, and the version store that makes a plain save refuse. Also covers the credentials store — how a probe authenticates to what it monitors. Your own API key lives in ~/.plaiiin/status-server/env; read that before asking anyone for one, and run the plugin's scripts/status-key-check.sh first — a body with "error" is a failure, never an empty board.
 ---
 
 # Driving a live Status board
 
 This skill is for talking to a **running** Status server. For modelling infrastructure and
 authoring probe definitions in config, see `status-server-ops`.
+
+## Step 1 of every session — run the key check
+
+Before the first real call, check the key:
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/status-key-check.sh"
+```
+
+`${CLAUDE_PLUGIN_ROOT}` is the plugin root; where it is not filled in (Codex), the script is
+`../../scripts/status-key-check.sh` from this skill's own directory.
+
+Read-only. It loads `~/.plaiiin/status-server/env`, calls `GET /api/user/profile` then
+`GET /api/status/summary`, and prints **one** verdict line with its fix. It never prints the key.
+
+| exit | verdict | fix |
+|---|---|---|
+| `0` | `OK` — user, email and roles | go on |
+| `2` | no env file, or no `STATUS_URL` / `STATUS_API_KEY` | create the file (below) |
+| `3` | `401 Invalid API key` — revoked or never existed | mint a new key: your name (bottom left) → **Account** → **API Keys** card → *Create*; paste it into the env file |
+| `4` | `401 User not found` — the key's owner no longer resolves | mint a new key **signed in as a current user** |
+| `5` | `403` — the account has no Status role | ask an admin for a role; a new key will not help |
+| `6` | `302` to login, or a `200` that is HTML | wrong path, `STATUS_URL` with a path on it, or a missing parameter — see *The `/api/**` boundary* below |
+| `7` | network failure | DNS, VPN, server down — the key was never tested |
+| `8` | anything else, including an `"error"` body | report it as it stands |
+
+On any verdict but `OK`, **stop and tell the user the verdict line**. Do not go on to read
+the board with a key the check refused.
+
+> 🚨 **A response body with `"error"` is a failure, never an empty board.** `{"error":"Invalid
+> API key"}` parsed as a summary has no red nodes — and reads as "all green". A dead key went
+> unnoticed for a month that way (2026-11-11 to 2026-12-11). Check the status code and the
+> body for `"error"` on every call; on one, stop and report it with the key check's verdict.
 
 ## API access — set once, never asked again
 
@@ -17,6 +50,8 @@ needs to ask you for them. (This is *your* access to the API — not to be confu
 ```bash
 mkdir -p ~/.plaiiin/status-server && chmod 700 ~/.plaiiin/status-server
 cat > ~/.plaiiin/status-server/env <<'EOF'
+# Plaiiin Status API access. Mint a key: sign in at STATUS_URL -> your name (bottom left)
+#   -> Account -> API Keys card -> Create. Check it: scripts/status-key-check.sh in the plugin.
 STATUS_URL=https://status.example.com
 STATUS_API_KEY=twk_…
 EOF

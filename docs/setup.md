@@ -8,6 +8,8 @@ has to ask you for a key:
 ```bash
 mkdir -p ~/.plaiiin/status-server && chmod 700 ~/.plaiiin/status-server
 cat > ~/.plaiiin/status-server/env <<'EOF'
+# Plaiiin Status API access. Mint a key: sign in at STATUS_URL -> your name (bottom left)
+#   -> Account -> API Keys card -> Create. Check it: scripts/status-key-check.sh in the plugin.
 STATUS_URL=https://status.example.com   # no trailing slash
 STATUS_API_KEY=twk_…
 EOF

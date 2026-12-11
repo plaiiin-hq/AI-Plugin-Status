@@ -1,6 +1,6 @@
 ---
 name: status-server-ops
-description: Use when setting up, modelling or operating a Plaiiin Status server — declaring hosts/projects/services, using SERVICE TYPES to auto-generate probes, writing custom probes, commands and actions, and designing what a probe SHOWS: dashboard layout, tiles, widgets (gauge, chart, bar, value) and custom SVG infographics. Also for probe and command LIBRARIES (the git repositories both kinds now come from, since nothing ships in the jar), their versions, releases and rollback, project tabs, dependencies, sites/floor-plans, thresholds, agent policies and alerting — and when a probe reads green, empty or absent and you need to know whether it is actually running. Covers reading and writing infrastructure.yml over the API, its fields one by one, finding and removing abandoned history data, the check.js sandbox, the Probe IDE, and seven wiring mistakes that fail as SILENCE rather than as errors. Also covers the credentials store — how a probe authenticates to what it monitors. Your own API key lives in ~/.plaiiin/status-server/env; read that before asking anyone for one.
+description: Use when setting up, modelling or operating a Plaiiin Status server — declaring hosts/projects/services, using SERVICE TYPES to auto-generate probes, writing custom probes, commands and actions, and designing what a probe SHOWS: dashboard layout, tiles, widgets (gauge, chart, bar, value) and custom SVG infographics. Also for probe and command LIBRARIES (the git repositories both kinds now come from, since nothing ships in the jar), their versions, releases and rollback, project tabs, dependencies, sites/floor-plans, thresholds, agent policies and alerting — and when a probe reads green, empty or absent and you need to know whether it is actually running. Covers reading and writing infrastructure.yml over the API, its fields one by one, finding and removing abandoned history data, the check.js sandbox, the Probe IDE, and seven wiring mistakes that fail as SILENCE rather than as errors. Also covers the credentials store — how a probe authenticates to what it monitors. Your own API key lives in ~/.plaiiin/status-server/env; read that before asking anyone for one, and run the plugin's scripts/status-key-check.sh first — a body with "error" is a failure, never an empty board.
 ---
 
 # Operating a Plaiiin Status server
@@ -20,6 +20,39 @@ host being monitored — that is the one exception, and it is a one-time step pe
 > 2. **Never restart the server to apply a change.** It drops every logged-in session, and it
 >    is never necessary — saving config reloads the scheduler in the same call.
 
+## Step 1 of every session — run the key check
+
+Before the first real call, check the key:
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/status-key-check.sh"
+```
+
+`${CLAUDE_PLUGIN_ROOT}` is the plugin root; where it is not filled in (Codex), the script is
+`../../scripts/status-key-check.sh` from this skill's own directory.
+
+Read-only. It loads `~/.plaiiin/status-server/env`, calls `GET /api/user/profile` then
+`GET /api/status/summary`, and prints **one** verdict line with its fix. It never prints the key.
+
+| exit | verdict | fix |
+|---|---|---|
+| `0` | `OK` — user, email and roles | go on |
+| `2` | no env file, or no `STATUS_URL` / `STATUS_API_KEY` | create the file (below) |
+| `3` | `401 Invalid API key` — revoked or never existed | mint a new key: your name (bottom left) → **Account** → **API Keys** card → *Create*; paste it into the env file |
+| `4` | `401 User not found` — the key's owner no longer resolves | mint a new key **signed in as a current user** |
+| `5` | `403` — the account has no Status role | ask an admin for a role; a new key will not help |
+| `6` | `302` to login, or a `200` that is HTML | wrong path, `STATUS_URL` with a path on it, or a missing parameter — see *The `/api/**` boundary* in `status-server-api` |
+| `7` | network failure | DNS, VPN, server down — the key was never tested |
+| `8` | anything else, including an `"error"` body | report it as it stands |
+
+On any verdict but `OK`, **stop and tell the user the verdict line**. Do not go on to read
+the board with a key the check refused.
+
+> 🚨 **A response body with `"error"` is a failure, never an empty board.** `{"error":"Invalid
+> API key"}` parsed as a summary has no red nodes — and reads as "all green". A dead key went
+> unnoticed for a month that way (2026-11-11 to 2026-12-11). Check the status code and the
+> body for `"error"` on every call; on one, stop and report it with the key check's verdict.
+
 ## API access — set once, never asked again
 
 Both skills read `~/.plaiiin/status-server/env`. Put your server and key there and no session
@@ -29,6 +62,8 @@ needs to ask you for them. (This is *your* access to the API — not to be confu
 ```bash
 mkdir -p ~/.plaiiin/status-server && chmod 700 ~/.plaiiin/status-server
 cat > ~/.plaiiin/status-server/env <<'EOF'
+# Plaiiin Status API access. Mint a key: sign in at STATUS_URL -> your name (bottom left)
+#   -> Account -> API Keys card -> Create. Check it: scripts/status-key-check.sh in the plugin.
 STATUS_URL=https://status.example.com
 STATUS_API_KEY=twk_…
 EOF
