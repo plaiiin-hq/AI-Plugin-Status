@@ -6,6 +6,10 @@
           {
             "type": "command",
             "command": "command -v python3 >/dev/null 2>&1 && python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/autoupdate_check.py\" || true"
+          },
+          {
+            "type": "command",
+            "command": "command -v python3 >/dev/null 2>&1 && python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/key_check.py\" || true"
           }
         ]
       }

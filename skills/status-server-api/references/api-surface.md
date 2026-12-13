@@ -2,6 +2,9 @@
 
 Generated from the server source, so it reflects what exists rather than what was
 written down.
+Descriptions are added by hand where the source has none. This is the one list of the whole
+surface, admin and agent routes included; `api-endpoints.md` holds params and response shapes
+for the main ones.
 
 | Mark | Gate |
 |---|---|
@@ -24,11 +27,12 @@ if they ever disagree.
 |---|---|
 | `GET /api/auth-config` | Auth discovery — always public so the mobile app knows how to authenticate |
 | `GET /api/commands/result?command=<id>` 🔒 | Latest structured result for a command. `command` is required — without it, `400` |
-| `GET /api/events` |  |
+| `GET /api/events` | Event log (query: `hours`) |
+| `GET /api/events/stream` | The same transitions as a live SSE stream (`text/event-stream`) |
 | `GET /api/global` | Global state — replaces GlobalModelAdvice |
-| `GET /api/history` |  |
-| `GET /api/history/{id}` |  |
-| `POST /api/history/{id}/revert` |  |
+| `GET /api/history` | List config change history |
+| `GET /api/history/{id}` | Change detail with diff |
+| `POST /api/history/{id}/revert` | Revert a change |
 | `GET /api/presence` |  |
 | `POST /api/presence/ping` |  |
 | `POST /api/probes/debug` | Toggle debug mode for a probe — enables ctx |
@@ -261,13 +265,13 @@ wrong, check role membership before suspecting the drill.
 
 | Endpoint | |
 |---|---|
-| `GET /api/drills` |  |
+| `GET /api/drills` | List drills |
 | `GET /api/drills/active` | Active drill only — polled by the nav badge |
-| `GET /api/drills/config` |  |
-| `POST /api/drills/config` |  |
-| `POST /api/drills/trigger` |  |
-| `POST /api/drills/{id}/accept` |  |
-| `POST /api/drills/{id}/close` |  |
+| `GET /api/drills/config` | Drill configuration |
+| `POST /api/drills/config` | Save drill config |
+| `POST /api/drills/trigger` | Trigger new drill |
+| `POST /api/drills/{id}/accept` | Accept drill |
+| `POST /api/drills/{id}/close` | Close drill |
 
 ## Handled
 
@@ -305,15 +309,15 @@ In-app conversations, including the surface a chat assistant uses to talk to ope
 
 | Endpoint | |
 |---|---|
-| `GET /api/messages/conversations` |  |
-| `POST /api/messages/conversations/start` |  |
-| `GET /api/messages/conversations/{id}` |  |
-| `POST /api/messages/conversations/{id}` |  |
-| `POST /api/messages/conversations/{id}/read` |  |
+| `GET /api/messages/conversations` | List conversations |
+| `POST /api/messages/conversations/start` | Start new conversation |
+| `GET /api/messages/conversations/{id}` | Get conversation |
+| `POST /api/messages/conversations/{id}` | Send message |
+| `POST /api/messages/conversations/{id}/read` | Mark as read |
 | `POST /api/messages/conversations/{id}/typing` | Notify that the current user is typing in a conversation |
 | `POST /api/messages/page` | Send an urgent page to a user |
 | `POST /api/messages/page/{conversationId}/respond` | Respond to a page with an ETA |
-| `GET /api/messages/unread-count` |  |
+| `GET /api/messages/unread-count` | Unread message count |
 | `GET /api/messages/users` | List all users available for messaging (any authenticated user can call this) |
 
 ## Notifications
@@ -342,22 +346,22 @@ TOTP/MFA enrolment. Roles themselves come from the identity provider — the ser
 
 | Endpoint | |
 |---|---|
-| `POST /api/user/account/delete` |  |
-| `GET /api/user/api-keys` |  |
-| `POST /api/user/api-keys` |  |
-| `POST /api/user/api-keys/{id}/revoke` |  |
-| `GET /api/user/page-prefs` |  |
-| `POST /api/user/page-prefs` |  |
+| `POST /api/user/account/delete` | Delete account |
+| `GET /api/user/api-keys` | List API keys |
+| `POST /api/user/api-keys` | Create API key |
+| `POST /api/user/api-keys/{id}/revoke` | Revoke API key |
+| `GET /api/user/page-prefs` | Get page preferences |
+| `POST /api/user/page-prefs` | Save page preferences |
 | `GET /api/user/profile` | Current user profile and roles |
-| `GET /api/user/schedules` |  |
-| `POST /api/user/schedules` |  |
-| `POST /api/user/schedules/timezone` |  |
-| `DELETE /api/user/schedules/{id}` |  |
-| `POST /api/user/test-email` |  |
-| `POST /api/user/update-email` |  |
-| `POST /api/user/update-name` |  |
-| `POST /api/user/update-password` |  |
-| `POST /api/user/update-phone` |  |
+| `GET /api/user/schedules` | List digest schedules |
+| `POST /api/user/schedules` | Add digest schedule |
+| `POST /api/user/schedules/timezone` | Set timezone |
+| `DELETE /api/user/schedules/{id}` | Remove schedule |
+| `POST /api/user/test-email` | Send test email |
+| `POST /api/user/update-email` | Update email |
+| `POST /api/user/update-name` | Update display name |
+| `POST /api/user/update-password` | Update password |
+| `POST /api/user/update-phone` | Update phone number |
 
 ## Administration
 
@@ -371,22 +375,23 @@ including `/api/admin/storage/stale` and `/api/admin/storage/cleanup`, covered i
 | `GET /api/admin/agents/{name}/configured-instances` | Configured command instances for an agent — operator presets from { |
 | `GET /api/admin/agents/{name}/execution/{execId}` | Get execution log entries + result for a running completed command |
 | `POST /api/admin/agents/{name}/run-script` | Queue a catalog command for execution on the named agent |
-| `GET /api/admin/credentials` |  |
-| `POST /api/admin/credentials` |  |
-| `DELETE /api/admin/credentials/{id}` |  |
-| `GET /api/admin/credentials/{id}` |  |
-| `PUT /api/admin/credentials/{id}` |  |
-| `GET /api/admin/credentials/{id}/log` |  |
-| `GET /api/admin/notifications` |  |
-| `POST /api/admin/notifications/{section}` |  |
-| `POST /api/admin/notifications/{section}/toggle` |  |
-| `GET /api/admin/retention-presets` |  |
-| `POST /api/admin/retention-presets` |  |
-| `DELETE /api/admin/retention-presets/{name}` |  |
+| `GET /api/admin/credentials` | List credentials |
+| `POST /api/admin/credentials` | Create credential |
+| `DELETE /api/admin/credentials/{id}` | Delete credential |
+| `GET /api/admin/credentials/{id}` | Get credential |
+| `PUT /api/admin/credentials/{id}` | Update credential |
+| `GET /api/admin/credentials/{id}/log` | Credential access log |
+| `GET /api/admin/notifications` | Notification config, secrets masked |
+| `POST /api/admin/notifications/{section}` | Save one section (`telegram`, `email`, …) |
+| `POST /api/admin/notifications/{section}/toggle` | Enable or disable that channel |
+| `POST /api/admin/notifications/{section}/test` | Send a test through that channel |
+| `GET /api/admin/retention-presets` | Log retention presets |
+| `POST /api/admin/retention-presets` | Save retention preset |
+| `DELETE /api/admin/retention-presets/{name}` | Delete preset |
 | `GET /api/admin/server-info` | version, `commit` (from 2026-10-08), uptime, heap, `probeErrors` `probeWarnings` `probeUnknown` |
-| `GET /api/admin/storage` |  |
+| `GET /api/admin/storage` | Storage statistics |
 | `POST /api/admin/storage/cleanup` | Delete abandoned series |
-| `POST /api/admin/storage/delete` |  |
+| `POST /api/admin/storage/delete` | Delete storage data |
 | `GET /api/admin/storage/stale` | History series that look abandoned: nothing has written to them for { |
 | `GET /api/admin/users` |  |
 | `DELETE /api/admin/users/{userId}` |  |

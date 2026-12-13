@@ -39,6 +39,11 @@ export STATUS_API_KEY=twk_…
 Check the key with `bash scripts/status-key-check.sh` — read-only, one verdict line with the
 fix, distinct exit codes; both skills run it first in every session.
 
+In Claude Code the same check also runs when a session starts (`hooks/key_check.py`) and speaks
+up only when the server refuses the key: a dead key, an owner that no longer resolves, an account
+without a role, a wrong `STATUS_URL`. It is silent when the key works, when nothing is configured
+and when the server cannot be reached. `STATUS_KEY_CHECK_OFF=1` turns it off.
+
 See [`docs/setup.md`](docs/setup.md) for minting a key and choosing its roles — this
 matters more than it looks, because a key with `INFRA_ADMIN` can write probe scripts that
 execute on every monitored host.

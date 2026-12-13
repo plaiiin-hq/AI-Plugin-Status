@@ -1,6 +1,6 @@
 ---
 name: status-server-ops
-description: Use when setting up, modelling or operating a Plaiiin Status server — declaring hosts/projects/services, using SERVICE TYPES to auto-generate probes, writing custom probes, commands and actions, and designing what a probe SHOWS: dashboard layout, tiles, widgets (gauge, chart, bar, value) and custom SVG infographics. Also for probe and command LIBRARIES (the git repositories both kinds now come from, since nothing ships in the jar), their versions, releases and rollback, project tabs, dependencies, sites/floor-plans, thresholds, agent policies and alerting — and when a probe reads green, empty or absent and you need to know whether it is actually running. Covers reading and writing infrastructure.yml over the API, its fields one by one, finding and removing abandoned history data, the check.js sandbox, the Probe IDE, and seven wiring mistakes that fail as SILENCE rather than as errors. Also covers the credentials store — how a probe authenticates to what it monitors. Your own API key lives in ~/.plaiiin/status-server/env; read that before asking anyone for one, and run the plugin's scripts/status-key-check.sh first — a body with "error" is a failure, never an empty board.
+description: Use when setting up, modelling or operating a Plaiiin Status server — declaring hosts/projects/services, using SERVICE TYPES to auto-generate probes, writing custom probes, commands and actions, and designing what a probe SHOWS: dashboard layout, tiles, widgets (gauge, chart, bar, value) and custom SVG infographics. Also for probe and command LIBRARIES (the git repositories both kinds now come from, since nothing ships in the jar), their versions, releases and rollback, project tabs, dependencies, sites/floor-plans, thresholds, agent policies and alerting — and when a probe reads green, empty or absent and you need to know whether it is actually running. Covers reading and writing infrastructure.yml over the API, its fields one by one, finding and removing abandoned history data, the check.js sandbox, the Probe IDE, and eight wiring mistakes that fail as SILENCE rather than as errors. Also covers the credentials store — how a probe authenticates to what it monitors. Your own API key lives in ~/.plaiiin/status-server/env; read that before asking anyone for one, and run the plugin's scripts/status-key-check.sh first — a body with "error" is a failure, never an empty board.
 ---
 
 # Operating a Plaiiin Status server
@@ -55,92 +55,27 @@ the board with a key the check refused.
 
 ## API access — set once, never asked again
 
-Both skills read `~/.plaiiin/status-server/env`. Put your server and key there and no session
-needs to ask you for them. (This is *your* access to the API — not to be confused with the
-**credentials store**, which holds the secrets probes use to reach the things they monitor.)
-
-```bash
-mkdir -p ~/.plaiiin/status-server && chmod 700 ~/.plaiiin/status-server
-cat > ~/.plaiiin/status-server/env <<'EOF'
-# Plaiiin Status API access. Mint a key: sign in at STATUS_URL -> your name (bottom left)
-#   -> Account -> API Keys card -> Create. Check it: scripts/status-key-check.sh in the plugin.
-STATUS_URL=https://status.example.com
-STATUS_API_KEY=twk_…
-EOF
-chmod 600 ~/.plaiiin/status-server/env
-```
-
-Load it in any shell:
+Both skills read `~/.plaiiin/status-server/env` (`STATUS_URL`, `STATUS_API_KEY`), so no session
+needs to ask for them. Variables of the same name already set in the environment win. (This is
+*your* access to the API, not the **credentials store**, which holds the secrets probes use.)
 
 ```bash
 set -a && . ~/.plaiiin/status-server/env && set +a
 ```
 
-Environment variables of the same name win if already set, so a one-off override still works.
-If the file is absent **and** the variables are unset, that is the only time you should be
-asked for a key.
+If the file is absent **and** the variables are unset, that is the only time to ask for a key.
 
-### Getting a key
-
-| Route | How |
+| Fact | Consequence |
 |---|---|
-| **Web UI** | Click your name (bottom left) → **Account** → the **API Keys** card → name it → *Create*. The raw key is shown **once** — copy it straight into the file above. |
-| **API** (needs an existing key) | `POST /api/user/api-keys` with `{"name":"…"}` |
+| A key inherits the roles of the user who minted it | Pass `roles` at mint time to narrow it; anything ambient (dashboard, bot, long session) gets `VIEWER` + `HISTORY_USER` |
+| A `403` on a read as plain as `/api/tree` | The account has no Status role yet, not an admin-only endpoint. Anonymous gets `401` |
+| `401 {"error":"User not found"}` | The key's owner no longer resolves; mint a new key as a current user |
+| `/api/ide/**` and config writes | `STATUS_ADMIN` or `INFRA_ADMIN`: a key that reaches them runs code on every monitored host |
+| Release, activate, uninstall, libraries | `STATUS_ADMIN` alone |
 
-List or revoke yours with `GET /api/user/api-keys` and
-`POST /api/user/api-keys/{id}/revoke`.
-
-**A key inherits the roles of the user who minted it** — there is no per-key scoping. So the
-account you are signed in as when you click *Create* decides what the key can do:
-
-| Signed in as | Key can |
-|---|---|
-| an account with **no** Status role | `GET /api/user/profile` and nothing else — every other `/api/**` path is `403` |
-| an ordinary user (any one role) | read state, read history, mark and clear handled references |
-| `STATUS_ADMIN` / `INFRA_ADMIN` | all of the above **plus** `/api/ide/**` — writing probe and command scripts that execute on every monitored host, and writing config |
-| `STATUS_ADMIN` alone | releasing and activating a version, uninstalling an entry, adding or removing a library |
-
-Prefer a key minted by a non-admin account for anything ambient (dashboards, bots, a
-long-running assistant session). Reach for an admin key only while authoring, and revoke it
-after.
-
-
-### Scoping a key to less than yourself
-
-A key inherits its owner's roles by default. Pass `roles` to narrow it:
-
-```bash
-curl -s -X POST -H "$K" -H 'Content-Type: application/json' \
-  -d '{"name":"dashboard","roles":["VIEWER","HISTORY_USER"]}' \
-  "$STATUS_URL/api/user/api-keys"
-```
-
-Roles: `VIEWER` `HISTORY_USER` `HISTORY_CONFIG` `INCIDENT_RESPONDER` `INCIDENT_MANAGER`
-`DRILL_RESPONDER` `DRILL_MANAGER` `PROBE_EDITOR` `STATUS_ADMIN` `INFRA_ADMIN`.
-
-| Property | Behaviour |
-|---|---|
-| Omit `roles` | The key inherits everything you have — the historical default |
-| Ask for a role you lack | Refused with `roles_not_held` and the list of what you do have |
-| Owner loses a role later | Every key they minted loses it too, at the next request |
-| A scoped key mints a key | Bounded by **its own** scope, not its owner's — it cannot climb out |
-
-The intersection is computed per request rather than frozen at mint time, which is what makes
-the last two rows true.
-
-**Use this for anything ambient.** A key in a config file, a dashboard, a bot or a
-long-running assistant session should be `VIEWER` + `HISTORY_USER`, not an admin key — an
-admin key can `POST /api/ide/probe-save`, which executes JavaScript on every monitored host.
-Keep an admin key for authoring sessions and revoke it after.
-
-⚠️ Servers built before 2026-08-27 have no `roles` column; a `roles` list is ignored there and
-the key inherits everything. Check with `GET /api/user/api-keys` — scoped keys report their
-`roles`.
-
-⚠️ **If a key returns `401 {"error":"User not found"}`**, the key itself is fine — the account
-that owns it no longer resolves in the identity directory. That happens when the directory is
-re-imported and user ids change. Mint a fresh key as a current user; revoking and re-issuing
-against the old account will not help.
+Creating the env file, minting a key (web app or `POST /api/user/api-keys`), scoping it with
+`roles`, the full role list and what each role can do: `${CLAUDE_PLUGIN_ROOT}/docs/setup.md`
+(`../../docs/setup.md` from this skill's own directory).
 
 ## Ask the server what it supports
 
@@ -581,8 +516,22 @@ give every public endpoint one. Full contract, including templated `{var}` paths
 tree-attached logs and `scriptResult` service discovery: `references/writing-probes.md`.
 
 **Test before you save:** `POST /api/ide/test` runs a script server-side;
-`POST /api/ide/test-on-agent` runs it on a real agent and returns an id to poll at
-`GET /api/ide/test-on-agent/{id}`. Always do the agent one — see trap 4.
+`POST /api/ide/test-on-agent` runs it on a real agent. Always do the agent one — see trap 4.
+
+```bash
+# start: the id to poll is `executionId` (not `id`)
+EX=$(curl -s -X POST -H "$K" -H 'Content-Type: application/json' \
+  -d '{"agent":"host-01","id":"postgres-check","params":{"host":"db","port":5432}}' \
+  "$STATUS_URL/api/ide/test-on-agent" | python3 -c 'import json,sys; print(json.load(sys.stdin)["executionId"])')
+
+# poll until status is completed or failed; `result` is the check's return value as a JSON string
+curl -s -H "$K" "$STATUS_URL/api/ide/test-on-agent/$EX"
+#   {"status":"completed","result":"{\"state\":\"OK\",\"message\":\"…\"}"}
+```
+
+Run it twice when you can: once against the real target and once against one that must fail
+(a wrong host, a closed port). A check that is green both times checks nothing. An unknown id
+answers `{"status":"failed","error":"Unknown test run …"}`: that is a wrong id, not a failed check.
 
 **`{agent, id}` runs the INSTALLED probe** — that is the one you usually want, because it tests
 exactly what is deployed. `{agent, source}` still runs an inline script, and wins if you send
@@ -744,7 +693,7 @@ with a value that is not secret. Check for `STATUS_CREDENTIALS_KEY not set` in t
 
 Full detail: `references/credentials-store.md`.
 
-## 🚨 Seven traps that fail as SILENCE
+## 🚨 Eight traps that fail as SILENCE
 
 | # | Trap | Rule |
 |---|---|---|
@@ -755,6 +704,7 @@ Full detail: `references/credentials-store.md`.
 | 5 | **A widget the probe card does not know renders NOTHING.** The card's renderer has no fallback branch, so a tile naming a topology-only widget (`flame`, `odometer`, `uptime-strip`, …) produces an empty cell — no error, no warning, no log line. Same for a `path` the probe never emits. | Keep board tiles inside `value` `gauge` `chart` `bar` `bars` unless you deliberately want a card-only widget. See the vocabulary table above. |
 | 6 | **A redeploy can overwrite config and the probe catalog.** If your deployment ships `infrastructure.yml` and the probe directory — most do, and some sync the probe folder with `--delete` — then a change made over the API or in the Probe IDE survives exactly until the next deploy, then vanishes with no error. It looks like the server "reverted" or lost your write. | Find out what your deployment ships before relying on an API change. Whatever it ships is the source of truth; put lasting changes there. See *Where a change actually lives* below. |
 | 7 | **An agent running `AGENT_READONLY=true` refuses shell.** A `SCRIPT` probe needing a shell can only ever return "requires shell access" — a permanent red. | Never ship a red that cannot go green. It trains people to ignore red, which is the only thing a status board is for. |
+| 8 | **`docker-services` reads a container that is not running as OK.** Its `stopped_state` param defaults to `ignore`, and `include_stopped` to `true`: an exited, dead or **crash-looping** (`restarting`) container is listed, its node and its `State` are `OK`, and a project `ref` to it stays green. A Postgres that restarted every minute for 9 days on a full disk showed green the whole time (2026-12-04 to 2026-12-13). | For a container that must be up, do not rely on its Docker node alone: give it a check that **connects** to it (`postgres-check`, `tcp-port`, `http-endpoint` on the agent that shares its network), and ref that. Or set `params: { stopped_state: error }` on the host's Docker probe, after looking at which containers are stopped on purpose, since every one of them turns the probe red. |
 
 ## Where a change actually lives
 

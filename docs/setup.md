@@ -30,6 +30,52 @@ curl -s -X POST -H "X-API-Key: $EXISTING_KEY" -H 'Content-Type: application/json
 
 Keys inherit the roles of the user that minted them. **This is the decision that matters.**
 
+The raw key is shown **once**: copy it straight into the env file. List or revoke yours with
+`GET /api/user/api-keys` and `POST /api/user/api-keys/{id}/revoke`.
+
+| Signed in as | Key can |
+|---|---|
+| an account with **no** Status role | `GET /api/user/profile` and nothing else: every other `/api/**` path answers `403` |
+| an ordinary user (any one role) | read state, read history, mark and clear handled references |
+| `STATUS_ADMIN` / `INFRA_ADMIN` | all of the above **plus** `/api/ide/**` (probe and command scripts that execute on every monitored host) and writing config |
+| `STATUS_ADMIN` alone | the tier above that: releasing and activating a version, uninstalling an entry, adding or removing a library |
+
+⚠️ **A `401 {"error":"User not found"}` means the key itself is fine**: the account that owns it
+no longer resolves in the identity directory, which happens when the directory is re-imported
+and user ids change. Mint a fresh key as a current user; revoking and re-issuing against the old
+account will not help.
+
+### Scoping a key to less than yourself
+
+A key inherits its owner's roles by default. Pass `roles` to narrow it:
+
+```bash
+curl -s -X POST -H "X-API-Key: $EXISTING_KEY" -H 'Content-Type: application/json' \
+  -d '{"name":"dashboard","roles":["VIEWER","HISTORY_USER"]}' \
+  "$STATUS_URL/api/user/api-keys"
+```
+
+Roles: `VIEWER` `HISTORY_USER` `HISTORY_CONFIG` `INCIDENT_RESPONDER` `INCIDENT_MANAGER`
+`DRILL_RESPONDER` `DRILL_MANAGER` `PROBE_EDITOR` `WORK_USER` `STATUS_ADMIN` `INFRA_ADMIN`.
+
+- `INCIDENT_RESPONDER` and `INCIDENT_MANAGER` still exist and gate nothing since `v1.0.0-pre.13`.
+- `WORK_USER` gates the work lane and the todos probes report, and it **hides** rather than
+  disables: a key without it does not see the lane at all. If a board's work column looks empty
+  or missing, check this role before checking the probes.
+
+| Property | Behaviour |
+|---|---|
+| Omit `roles` | The key inherits everything you have, the historical default |
+| Ask for a role you lack | Refused with `roles_not_held` and the list of what you do have |
+| Owner loses a role later | Every key they minted loses it too, at the next request |
+| A scoped key mints a key | Bounded by **its own** scope, not its owner's: it cannot climb out |
+
+The intersection is computed per request rather than frozen at mint time, which is what makes
+the last two rows true.
+
+⚠️ Servers built before 2026-08-27 have no `roles` column; a `roles` list is ignored there and
+the key inherits everything. Check with `GET /api/user/api-keys`: scoped keys report their `roles`.
+
 ## 3. Choose the roles deliberately
 
 | Key kind | Roles | Can do | Use for |
@@ -57,7 +103,18 @@ rotate it afterwards.
 ## 4. Verify
 
 ```bash
-curl -s -H "X-API-Key: $STATUS_API_KEY" "$STATUS_URL/api/status" | head -c 400
+bash scripts/status-key-check.sh      # from the plugin root; read-only, one verdict line with the fix
+```
+
+It also runs by itself when a Claude Code session starts, and speaks up only when the key is
+refused (dead key, owner gone, no role, wrong `STATUS_URL`). It stays silent when the key works,
+when nothing is configured and when the server cannot be reached. `STATUS_KEY_CHECK_OFF=1` turns
+that off.
+
+By hand:
+
+```bash
+curl -s -H "X-API-Key: $STATUS_API_KEY" "$STATUS_URL/api/status/summary" | head -c 400
 ```
 
 | Answer | Means |

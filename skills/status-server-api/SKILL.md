@@ -43,102 +43,27 @@ the board with a key the check refused.
 
 ## API access — set once, never asked again
 
-Both skills read `~/.plaiiin/status-server/env`. Put your server and key there and no session
-needs to ask you for them. (This is *your* access to the API — not to be confused with the
-**credentials store**, which holds the secrets probes use to reach the things they monitor.)
-
-```bash
-mkdir -p ~/.plaiiin/status-server && chmod 700 ~/.plaiiin/status-server
-cat > ~/.plaiiin/status-server/env <<'EOF'
-# Plaiiin Status API access. Mint a key: sign in at STATUS_URL -> your name (bottom left)
-#   -> Account -> API Keys card -> Create. Check it: scripts/status-key-check.sh in the plugin.
-STATUS_URL=https://status.example.com
-STATUS_API_KEY=twk_…
-EOF
-chmod 600 ~/.plaiiin/status-server/env
-```
-
-Load it in any shell:
+Both skills read `~/.plaiiin/status-server/env` (`STATUS_URL`, `STATUS_API_KEY`), so no session
+needs to ask for them. Variables of the same name already set in the environment win. (This is
+*your* access to the API, not the **credentials store**, which holds the secrets probes use.)
 
 ```bash
 set -a && . ~/.plaiiin/status-server/env && set +a
 ```
 
-Environment variables of the same name win if already set, so a one-off override still works.
-If the file is absent **and** the variables are unset, that is the only time you should be
-asked for a key.
+If the file is absent **and** the variables are unset, that is the only time to ask for a key.
 
-### Getting a key
-
-| Route | How |
+| Fact | Consequence |
 |---|---|
-| **Web UI** | Click your name (bottom left) → **Account** → the **API Keys** card → name it → *Create*. The raw key is shown **once** — copy it straight into the file above. |
-| **API** (needs an existing key) | `POST /api/user/api-keys` with `{"name":"…"}` |
+| A key inherits the roles of the user who minted it | Pass `roles` at mint time to narrow it; anything ambient (dashboard, bot, long session) gets `VIEWER` + `HISTORY_USER` |
+| A `403` on a read as plain as `/api/tree` | The account has no Status role yet, not an admin-only endpoint. Anonymous gets `401` |
+| `401 {"error":"User not found"}` | The key's owner no longer resolves; mint a new key as a current user |
+| `/api/ide/**` and config writes | `STATUS_ADMIN` or `INFRA_ADMIN`: a key that reaches them runs code on every monitored host |
+| Release, activate, uninstall, libraries | `STATUS_ADMIN` alone |
 
-List or revoke yours with `GET /api/user/api-keys` and
-`POST /api/user/api-keys/{id}/revoke`.
-
-**A key inherits the roles of the user who minted it** — there is no per-key scoping. So the
-account you are signed in as when you click *Create* decides what the key can do:
-
-| Signed in as | Key can |
-|---|---|
-| an account with **no** Status role | `GET /api/user/profile` and nothing else — every other `/api/**` path answers `403` |
-| an ordinary user (any one role) | read state, read history, mark and clear handled references |
-| `STATUS_ADMIN` / `INFRA_ADMIN` | all of the above **plus** `/api/ide/**` — writing probe and command scripts that execute on every monitored host, and writing config |
-| `STATUS_ADMIN` alone | the tier above that: releasing and activating a version, uninstalling, and adding or removing a library |
-
-⚠️ **A `403` on a read as plain as `/api/tree` means the account has no Status role yet** — not
-that the endpoint is admin-only. Anonymous still gets `401`; that distinction is the whole
-difference between "log in" and "ask an admin for a role".
-
-Prefer a key minted by a non-admin account for anything ambient (dashboards, bots, a
-long-running assistant session). Reach for an admin key only while authoring, and revoke it
-after.
-
-
-### Scoping a key to less than yourself
-
-A key inherits its owner's roles by default. Pass `roles` to narrow it:
-
-```bash
-curl -s -X POST -H "$K" -H 'Content-Type: application/json' \
-  -d '{"name":"dashboard","roles":["VIEWER","HISTORY_USER"]}' \
-  "$STATUS_URL/api/user/api-keys"
-```
-
-Roles: `VIEWER` `HISTORY_USER` `HISTORY_CONFIG` `INCIDENT_RESPONDER` `INCIDENT_MANAGER`
-`DRILL_RESPONDER` `DRILL_MANAGER` `PROBE_EDITOR` `WORK_USER` `STATUS_ADMIN` `INFRA_ADMIN`.
-
-`INCIDENT_RESPONDER` and `INCIDENT_MANAGER` still exist and gate nothing since `v1.0.0-pre.13`.
-
-`WORK_USER` gates the work lane and the todos probes report, and it **hides** rather than
-disables: a key without it does not see the lane at all. If a board's work column looks
-empty or missing, check this role before checking the probes.
-
-| Property | Behaviour |
-|---|---|
-| Omit `roles` | The key inherits everything you have — the historical default |
-| Ask for a role you lack | Refused with `roles_not_held` and the list of what you do have |
-| Owner loses a role later | Every key they minted loses it too, at the next request |
-| A scoped key mints a key | Bounded by **its own** scope, not its owner's — it cannot climb out |
-
-The intersection is computed per request rather than frozen at mint time, which is what makes
-the last two rows true.
-
-**Use this for anything ambient.** A key in a config file, a dashboard, a bot or a
-long-running assistant session should be `VIEWER` + `HISTORY_USER`, not an admin key — an
-admin key can `POST /api/ide/probe-save`, which executes JavaScript on every monitored host.
-Keep an admin key for authoring sessions and revoke it after.
-
-⚠️ Servers built before 2026-08-27 have no `roles` column; a `roles` list is ignored there and
-the key inherits everything. Check with `GET /api/user/api-keys` — scoped keys report their
-`roles`.
-
-⚠️ **If a key returns `401 {"error":"User not found"}`**, the key itself is fine — the account
-that owns it no longer resolves in the identity directory. That happens when the directory is
-re-imported and user ids change. Mint a fresh key as a current user; revoking and re-issuing
-against the old account will not help.
+Creating the env file, minting a key (web app or `POST /api/user/api-keys`), scoping it with
+`roles`, the full role list and what each role can do: `${CLAUDE_PLUGIN_ROOT}/docs/setup.md`
+(`../../docs/setup.md` from this skill's own directory).
 
 ### ⚠️ The `/api/**` boundary — the confusing failure
 
@@ -189,7 +114,6 @@ config, at `/admin/infrastructure/api/config`) and were unreachable with a key.
 |---|---|
 | `references/api-surface.md` | **Every endpoint**, grouped by area, generated from the server source, with 🔒 marking the role-gated ones. Start here to find something. |
 | `references/api-endpoints.md` | Hand-written detail on the main endpoints — params and response shapes. |
-| `references/endpoints.md` | The wider surface, including admin and agent routes. |
 
 The tables below are the working subset; the references are authoritative.
 
@@ -362,7 +286,7 @@ The Probe IDE's backend is fully scriptable under `/api/ide/*`:
 | `GET /api/ide/probe-versions?id=` | The version bar: `live`, `liveDirty`, `origin`, `releases[]`, `dev[]`. |
 | `POST /api/ide/probe-version-create` · `-release` · `-activate` · `-delete` | The authoring loop below. |
 | `POST /api/ide/test` | Run a script server-side against sample params. |
-| `POST /api/ide/test-on-agent` → `GET /api/ide/test-on-agent/{id}` | Run it **on a real agent** and poll the result. Async: the POST returns an id. `{agent, id}` runs the INSTALLED probe; `{agent, ref}` runs that version; `{agent, source}` runs an inline script and wins over both. |
+| `POST /api/ide/test-on-agent` → `GET /api/ide/test-on-agent/{executionId}` | Run it **on a real agent** and poll the result. Async: the POST answers `{"executionId":"…","ranRef":"<id>@live"}`, and **the id is `executionId`**, not `id`. Poll until `status` is `completed` or `failed`; `result` is the check's return value **as a JSON string** (parse it again). `{agent, id}` runs the INSTALLED probe; `{agent, ref}` runs that version; `{agent, source}` runs an inline script and wins over both. Add `params` to any of them. Polling an id the server does not know answers `{"status":"failed","error":"Unknown test run …"}`, which reads like a failed check and is a wrong id. |
 | `GET/POST /api/ide/probe-bindings` | Which hosts a probe is bound to. |
 | `GET/POST /api/ide/probe-svg` | The probe's infographic. |
 | `GET/POST /api/ide/command-*` | The same surface for agent commands, **including versions** — `command-versions`, `command-version-create`, `-release`, `-activate`, `-delete`. |
@@ -543,4 +467,4 @@ older build, count `probeDetails` by `state` instead of trusting the number.
 ## See also
 
 `status-server-ops` — the infrastructure model, probe catalog authoring, applying config
-changes without dropping sessions, and the five wiring traps that fail as silence.
+changes without dropping sessions, and the eight wiring traps that fail as silence.
