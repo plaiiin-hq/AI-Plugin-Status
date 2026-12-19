@@ -704,7 +704,28 @@ Full detail: `references/credentials-store.md`.
 | 5 | **A widget the probe card does not know renders NOTHING.** The card's renderer has no fallback branch, so a tile naming a topology-only widget (`flame`, `odometer`, `uptime-strip`, …) produces an empty cell — no error, no warning, no log line. Same for a `path` the probe never emits. | Keep board tiles inside `value` `gauge` `chart` `bar` `bars` unless you deliberately want a card-only widget. See the vocabulary table above. |
 | 6 | **A redeploy can overwrite config and the probe catalog.** If your deployment ships `infrastructure.yml` and the probe directory — most do, and some sync the probe folder with `--delete` — then a change made over the API or in the Probe IDE survives exactly until the next deploy, then vanishes with no error. It looks like the server "reverted" or lost your write. | Find out what your deployment ships before relying on an API change. Whatever it ships is the source of truth; put lasting changes there. See *Where a change actually lives* below. |
 | 7 | **An agent running `AGENT_READONLY=true` refuses shell.** A `SCRIPT` probe needing a shell can only ever return "requires shell access" — a permanent red. | Never ship a red that cannot go green. It trains people to ignore red, which is the only thing a status board is for. |
-| 8 | **`docker-services` reads a container that is not running as OK.** Its `stopped_state` param defaults to `ignore`, and `include_stopped` to `true`: an exited, dead or **crash-looping** (`restarting`) container is listed, its node and its `State` are `OK`, and a project `ref` to it stays green. A Postgres that restarted every minute for 9 days on a full disk showed green the whole time (2026-12-04 to 2026-12-13). | For a container that must be up, do not rely on its Docker node alone: give it a check that **connects** to it (`postgres-check`, `tcp-port`, `http-endpoint` on the agent that shares its network), and ref that. Or set `params: { stopped_state: error }` on the host's Docker probe, after looking at which containers are stopped on purpose, since every one of them turns the probe red. |
+| 8 | **`docker-services` judges a container by what Docker is supposed to do with it, not by whether it answers.** From probe version `1.1.0` on, a container that should be up and is not reads ERROR with no setting (table below). 2 things still read OK: a container that runs but hangs or refuses connections, and a crash loop slow enough to run more than 2 minutes between 2 crashes (ERROR only while Docker shows `restarting`, WARNING for 2 minutes after each restart, OK in between). And the reverse: a container stopped **by hand** under restart policy `always` or `unless-stopped` reads ERROR until it is started, removed, or its policy is set to `no`. **Version `1.0.0` and older read every exited, dead or crash-looping (`restarting`) container as OK** unless `stopped_state` was set: a Postgres that restarted every minute for 9 days on a full disk showed green the whole time (2026-12-04 to 2026-12-13). | Ask the server which version it runs: `GET /api/ide/probe-versions?id=docker-services`, field `live`. Below `1.1.0`, update the probe from its library (`references/libraries.md`). On every version, a container that must answer gets a check that **connects** to it (`postgres-check`, `tcp-port`, `http-endpoint` on the agent that shares its network), and the project `ref` points at that check. Retire a container with `docker rm` or `docker update --restart=no <name>`, not with a bare `docker stop`: a red that nobody means trains people to ignore red. |
+
+### What `docker-services` reads a container as (trap 8, version `1.1.0` on)
+
+| Container | Reads | What decides |
+|---|---|---|
+| State `restarting` or `dead` | ERROR | Nothing to set |
+| Not running, restart policy `always` or `unless-stopped` | ERROR | Nothing to set |
+| Not running, restart policy `on-failure`, exit code not 0 | ERROR | Nothing to set |
+| Running, restarted by Docker in the last 2 minutes | WARNING | Nothing to set |
+| Restart policy cannot be read (the inspect call fails) | WARNING at least | Nothing to set |
+| Not running and nothing is supposed to keep it up: restart policy `no`, `on-failure` after exit code 0, or state `created` | OK | `stopped_state`: `ignore` (OK, the default), `warning` or `error` |
+| Running, none of the above | OK | |
+
+- ERROR is on the container's node, on its `State` and on the check itself, so a project `ref` to the container turns red.
+- The check's message names what needs a person first: `1 should be up and is not: db (restarting); 11 running, 1 stopped`.
+- New value `down`: how many containers should be up and are not. ERROR above 0.
+- `include_stopped: false` hides only the containers nothing is supposed to keep up. One that should be up is shown either way.
+- A start by hand (`docker start`, `docker restart`, a deploy) sets Docker's restart count back to 0, so it does not warn.
+- `stopped_state` no longer decides for a container that should be up. Before setting it to `error`, look at which containers are stopped on purpose: every one of them turns the probe red.
+- Up to `1.0.0` every row above read OK. Only `stopped_state` could turn a container that is not running into WARNING or ERROR.
+
 
 ## Where a change actually lives
 
