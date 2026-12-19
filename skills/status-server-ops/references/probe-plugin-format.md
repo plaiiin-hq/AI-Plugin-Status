@@ -810,7 +810,7 @@ layout:
 | Destructive actions | carry `confirm:` and `dangerous: true`, knowing neither is enforced server-side |
 | Category | `category:` is set, knowing `install()` drops it |
 | Handler spelling | action handlers are spelled exactly `function action(ctx)` |
-| Script limits | the statement limit is 50'000 per execution (`ProbeSandbox.java:83`); every run gets a fresh context with no state carried between ticks |
+| Script limits | the statement limit is 50'000 per execution (`ProbeSandbox.java:83`); every run gets a fresh context: no variable is carried between ticks, only the strings a check puts into `ctx.state` (in the agent's memory, see [probe-sandbox.md](probe-sandbox.md#ctxstate--a-value-kept-from-one-run-to-the-next)) |
 
 ---
 

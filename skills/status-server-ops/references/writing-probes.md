@@ -139,6 +139,7 @@ function check(ctx) {
 | `ctx.log.ref(path, uri)` | Point a tree path at an external log source | `ctx.log.ref('keycloak', 'docker://keycloak-1')` |
 | `ctx.log.log(msg)` | Debug line (streamed to action dialog) | `ctx.log.log('starting scan')` |
 | `ctx.action.add(path)` | Declare an action is available at this path | `ctx.action.add(prefix + '/restart')` |
+| `ctx.state.get(key)` / `ctx.state.set(key, string)` / `ctx.state.remove(key)` | Keep a string from one run to the next, in the agent's memory. `undefined` on older agents, in commands and in actions: ask `if (ctx.state)`. Empty in a test run from the Probe IDE | `ctx.state.set('cpu', JSON.stringify(reading))` |
 
 See [probe-sandbox.md](probe-sandbox.md) for full API reference.
 
@@ -433,7 +434,7 @@ function action(ctx) {
 }
 ```
 
-Action scripts get the same sandbox as probes — `ctx.http`, `ctx.tcp`, `ctx.socket`, `ctx.shell`, `ctx.params`, plus:
+Action scripts get the same sandbox as probes — `ctx.http`, `ctx.tcp`, `ctx.socket`, `ctx.shell`, `ctx.params` — except `ctx.state`, which an action does not have (it is `undefined` there), plus:
 
 - `ctx.params.contextLeaf` — the captured `{var}` closest to the action path (e.g. the light label for `{location}/{group}/{type}/{light}/on`). Use this to identify the instance being acted on.
 - `ctx.params.<probeParam>` — all probe-level params (tokens, credentials, etc.) — merged with the user-submitted action form values.
@@ -755,5 +756,5 @@ Or use the admin UI: Infrastructure → select service → Add Probe → pick fr
 - Use semantic param types (`hostname`, `port`) — enables dependency tracking
 - Return `streamValues` for anything you want charted over time
 - Test with fixed params first, then make them configurable
-- The `check.js` runs in a fresh context each time — no state between executions
+- The `check.js` runs in a fresh context each time: no variable survives a run. What a check needs from the run before (a counter, to take a difference) it keeps in `ctx.state`, see [probe-sandbox.md](probe-sandbox.md#ctxstate--a-value-kept-from-one-run-to-the-next)
 - Statement limit is 50,000 — more than enough for any probe, prevents infinite loops

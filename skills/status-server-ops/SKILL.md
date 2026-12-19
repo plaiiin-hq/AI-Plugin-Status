@@ -493,7 +493,9 @@ outputs, dashboard layout) and `check.js` (the check). A command is the same sha
 
 **Sandbox APIs** for `check.js`: `ctx.http.get` · `ctx.tcp.connect` · `ctx.socket.http` (Unix
 sockets) · `ctx.shell.run` · `ctx.exec` · `ctx.action.add` · `ctx.log` · `ctx.host` ·
-`ctx.util` · `ctx.params`
+`ctx.util` · `ctx.params` · `ctx.state` (`get` / `set` / `remove`: a few strings a check keeps
+from one run to the next, in the agent's memory; `undefined` on older agents, in commands and in
+actions, so ask `if (ctx.state)`)
 
 **States:** `OK` · `WARNING` · `ERROR` · `UNKNOWN` — it is `WARNING`, not `WARN`.
 
@@ -649,10 +651,16 @@ Nothing in the platform exchanges an `oauth2` credential for a token. It is inje
 `ctx.params.credentials` exactly as stored — `{clientId, clientSecret, tokenUrl, scope}` — so a
 probe must perform the `client_credentials` exchange itself with `ctx.http.post`.
 
-That is workable but rarely wise, because **the sandbox has no state between runs**. There is
-nowhere to cache a token, so a probe on a 60s interval performs ~1,440 token exchanges a day.
-Many identity providers rate-limit or bill that, and the extra round-trip inflates
-`responseMs`, which is otherwise a genuine latency signal.
+That is workable but rarely wise. A probe that exchanges on every run performs ~1,440 token
+exchanges a day on a 60s interval. Many identity providers rate-limit or bill that, and the extra
+round-trip inflates `responseMs`, which is otherwise a genuine latency signal.
+
+What a check can keep between 2 runs:
+
+| Agent | Kept between runs |
+|---|---|
+| Has `ctx.state` | Strings the check puts there, per assigned check, in the agent's memory only: gone on an agent restart and when the check's script or params change. See [probe-sandbox.md](references/probe-sandbox.md#ctxstate--a-value-kept-from-one-run-to-the-next). The contract allows keeping a value there between runs; no probe in Probe-Status-BasicLibrary keeps a token this way yet, so that is not a tried practice |
+| Older (`ctx.state` is `undefined`) | Nothing: no variable survives a run |
 
 **Prefer a `bearer` credential** with a token you rotate out of band, unless the token's
 lifetime is too short for that to be practical. If you do hand-roll the exchange, use a long
