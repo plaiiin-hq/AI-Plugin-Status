@@ -106,17 +106,40 @@ zero of a new board now, before the first `type:`.
 Custom types live beside the built-ins in the config path, so a type you write once is reusable
 across every service of that kind. **Write a type before you write the same probe twice.**
 
-## 3. Decide agent approval before installing any agent
+## 3. Join string and approval: how an agent gets onto the board
 
-Registration is **open** — an agent self-registers on first start. Everything after that
-(heartbeats, commands) requires the agent to be *approved* and to sign requests with its
-Ed25519 key.
+A new agent needs 2 things, in this order: the server's **join string**, then an admin's
+**approval**. Registration is not open: an agent that only knows the server's address is refused.
 
-`autoApproveAgents` defaults to **`false`**. That is the safe default: an unknown machine
-cannot join your board by pointing an agent at it. Turn it on only for a trusted network, and
-know that you did.
+| Step | Who | What |
+|---|---|---|
+| 1 | Admin | Copy the join string: **Settings → Agents → "Join an agent" → Copy**, or `joinString` from `GET /api/admin/join` (`STATUS_ADMIN` or `INFRA_ADMIN`) |
+| 2 | On the watched machine | Start the agent with `AGENT_JOIN='<join string>'` and `AGENT_NAME=<host name>` |
+| 3 | Agent | Checks it is talking to that server, then registers and waits. Its log says `Registration accepted, awaiting admin approval` |
+| 4 | Admin | Approve: **Settings → Agents**, or `POST /api/agents/{name}/approve` |
 
-Approve from the admin UI, or `POST /api/agents/{name}/approve`.
+The join string is one line, `https://status.example.com#<server ID>.<secret>`: the server's
+address, its ID (the fingerprint of the server's own key) and a secret. It holds the secret, so
+treat it like a password.
+
+| What the agent log says | What it means | What to do |
+|---|---|---|
+| `WRONG SERVER: <address> did not prove it is server <ID>. Nothing was sent, not even the join secret.` | The agent asked the server to sign a random challenge, and the answer did not come from the key the join string names. The address leads to another server, or the server was set up again without its `server-identity.properties`. The agent sends nothing and tries again | Copy the join string again from the server you mean |
+| `Cannot reach <address> to verify it: …` | No answer at all. This says nothing about which server it is | Fix the address or the network |
+| `The server refused this agent (join_refused): the join secret is wrong or was changed.` | Right server, wrong secret. **Nothing is stored: no entry appears under Settings → Agents** | Copy a fresh join string. An admin may have used **Change secret** |
+| `The server refused this agent (join_refused): this server only accepts new agents that have its join string.` | The agent was started with `AGENT_SERVER_URL` only | Set `AGENT_JOIN` |
+| `join_rate_limited` | Too many join attempts from this address in an hour (30 by default, wrong secrets count) | Wait an hour, or ask the admin |
+| `join_too_many_pending` | Too many unconfirmed agents wait from this address (10 by default) | An admin approves or rejects them first |
+
+- An agent nobody approves is removed after 24 hours (`STATUS_PENDING_AGENT_MAX_AGE_HOURS`, 0 keeps it).
+- **Change secret** (`POST /api/admin/join/rotate`) gives a new string. Agents already joined keep working; only new ones need it.
+- `GET /api/admin/join` also answers `baseUrlConfigured`. `false` means `STATUS_PUBLIC_URL` is not set and the string carries the address the admin reached the server at, which agents may not be able to reach.
+- The server keeps its key and the join secret in `/status/data/server-identity.properties`. Keep that file in the backups: without it every agent needs a new join string.
+- An agent approved before join strings existed keeps working with `AGENT_SERVER_URL` alone, without the server check. Give it `AGENT_JOIN` and restart it to pin it to its server.
+- `STATUS_AUTO_APPROVE_AGENTS` is `false` in the release bundle, so step 4 is always a person. It only works together with the join secret: with `STATUS_JOIN_SECRET_REQUIRED=false` (the old open registration) it is ignored.
+
+A wrong server and a wrong secret both end with **no agent in the list and nothing on the
+board**. The agent's own log (`docker logs status-agent`) is where the reason is.
 
 ## 4. Agent or no agent?
 
@@ -133,8 +156,8 @@ An agent is required for anything that must run *on* the machine: real SSL expir
 container state, disk/CPU/memory, log tailing. A server-side JS probe silently degrades to a
 plain HTTP check (see trap 4).
 
-Installing an agent needs shell access **on that host**, using the agent installer from your
-Status distribution. You do not need shell on the Status server itself — everything else in
+Installing an agent needs shell access **on that host**, the `agent/` folder from your
+Status distribution and the join string from step 3. You do not need shell on the Status server itself — everything else in
 this guide is API or admin UI.
 
 ## 5. Turn on `agentProbes` once

@@ -8,7 +8,9 @@ description: Use when setting up, modelling or operating a Plaiiin Status server
 Status is infrastructure-first: you declare what you have, and Status works out what to
 check. Everything here is done over the **API or the admin UI** — you never need shell access
 to the Status server, and you never restart it. (Installing an *agent* does need shell on the
-host being monitored — that is the one exception, and it is a one-time step per machine.)
+host being monitored — that is the one exception, and it is a one-time step per machine. A new
+agent also needs the server's **join string**, which an admin copies from **Settings → Agents**,
+and then an admin's approval: `references/getting-started.md`, section 3.)
 
 > **Two rules dominate everything below.**
 >
@@ -94,7 +96,7 @@ Read these on demand — they are the authoritative detail, not summaries.
 
 | File | Covers |
 |---|---|
-| `references/getting-started.md` | **Start here for a new board.** The right setup order, service types, agent approval, first probes, thresholds. |
+| `references/getting-started.md` | **Start here for a new board.** The right setup order, service types, the agent join string and approval, first probes, thresholds. |
 | `references/infographics.md` | Custom SVG probe cards — `template.svg` + `bindings.yml`, the full binding vocabulary. |
 | `references/infrastructure-yml.md` | **Every top-level section**, field by field: `hosts`, `projects`, `dependencies`, `sites` (floor plans), `thresholds`, `defaults`, agent policies. |
 | `references/writing-probes.md` | The full probe-authoring guide: `probe.yml`, `check.js`, the sandbox APIs, `streamValues`, templated paths, actions, tree-attached logs, `scriptResult`, thresholds, worked examples. |

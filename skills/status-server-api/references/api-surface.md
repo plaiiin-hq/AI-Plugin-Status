@@ -197,17 +197,26 @@ Three things worth knowing before writing against these:
 
 ## Agents
 
-Registration, heartbeat, approval and command dispatch for the per-host agent. **Registration
-is open** — an agent self-registers — but everything after that requires the agent to be
-approved and to sign requests with its Ed25519 key. `autoApproveAgents` defaults to `false`;
-approve deliberately. Agents also fetch probe credentials here, over a signed request.
+Registration, heartbeat, approval and command dispatch for the per-host agent. Agents also fetch
+probe credentials here, over a signed request.
+
+| Step | Rule |
+|---|---|
+| Register | **Not open.** A new agent must send the join secret, which it has from the server's **join string** (`AGENT_JOIN`). Without it, or with a wrong one, `POST /api/agents/register` answers `{"error":"join_refused"}` and stores nothing: no pending entry. An agent already on file re-registers without it |
+| Verify the server | Before it registers, the agent sends a random challenge to `POST /api/server/challenge` and checks the signed answer against the server ID in the join string. On a mismatch it logs `WRONG SERVER` and sends nothing |
+| Approve | Everything after registration needs the agent approved and its requests signed with its Ed25519 key. `STATUS_AUTO_APPROVE_AGENTS` is `false` in the release bundle; approve deliberately |
+| Other refusals | `join_rate_limited` (attempts per source address per hour), `join_too_many_pending` (unconfirmed agents per source address) |
 
 | Endpoint | |
 |---|---|
 | `GET /api/agents` | List all agents (admin) — parses heartbeat data and maps to UI-friendly field names |
 | `POST /api/agents/action` | Trigger a probe action on the agent that runs the probe |
 | `GET /api/agents/action/{executionId}` | Poll action execution status + streamed log entries |
-| `POST /api/agents/register` | Agent registers itself on first startup |
+| `POST /api/agents/register` | Agent registers itself on first startup. A new agent's body carries `joinSecret` |
+| `POST /api/server/challenge` | Public. The server signs a short random challenge with its own key, so an agent can check which server it talks to before it sends anything |
+| `GET /api/admin/join` 🔒 | The join string an admin copies for a new agent: `joinString`, `serverId`, `baseUrl`, `baseUrlConfigured`, `secretRequired`, `pendingByIp`. `STATUS_ADMIN` or `INFRA_ADMIN`. **The answer holds the secret** |
+| `POST /api/admin/join/rotate` 🔒 | Change the join secret; answers like the `GET`. Agents already joined keep working, new ones need the new string |
+| `POST /api/admin/join/reject-by-ip` 🔒 | `{ip}` — reject every unconfirmed agent from one source address. Answers `{rejected: <count>}` |
 | `POST /api/agents/{name}/approve` | Approve a pending agent (admin) |
 | `POST /api/agents/{name}/command-complete` | Agent reports command execution completion with results |
 | `POST /api/agents/{name}/command-result` | Agent returns the result of a command (e |

@@ -37,14 +37,14 @@ The host `name` is the anchor — everything references it.
 A host-agent is a lightweight Docker sidecar that runs on a host and pushes
 live metrics (CPU, memory, disk, containers) via heartbeats.
 
-The agent registers with the server using `HOST_AGENT_NAME`. When this name
+The agent registers with the server under its `AGENT_NAME`. When this name
 matches a host name in `infrastructure.yml`, the agent attaches to that host
 automatically:
 
 ```
 infrastructure.yml:  hosts: [{name: "app-01.example.com"}]
                                       ↕ matched by name
-docker-compose.yml:  HOST_AGENT_NAME=app-01.example.com
+docker-compose.yml:  AGENT_NAME=app-01.example.com
 ```
 
 If an agent registers with a name that doesn't match any host, the server
@@ -61,10 +61,14 @@ creates a synthetic host node for it (visible but has no app assignments).
 
 ### Agent security
 
+- A new agent needs the server's **join string** (`AGENT_JOIN`), which an admin copies from **Settings → Agents → "Join an agent"**: the server's address, its ID and a secret in one line
+- Before it sends anything, the secret included, the agent has the server sign a random challenge and checks the key against the ID in the join string. If that fails it logs `WRONG SERVER`, sends nothing and tries again
+- A new agent with a wrong or missing secret is refused (`join_refused`) and nothing is stored: it does not appear in the admin's list
 - Ed25519 keypair generated on first run
-- Agent registers with public key, admin approves
-- Every heartbeat signed with private key, verified server-side
+- Agent registers with its public key and the join secret, admin approves
+- Every request signed with the private key, verified server-side, good for 120 seconds: keep the agent's clock right
 - Agent only pushes (no inbound ports needed)
+- Step by step, with the log lines to look for: `getting-started.md`, section 3
 
 ## Apps → Hosts
 
@@ -162,7 +166,7 @@ catalog manifest from `/api/admin/agents/{name}/commands`.
 │    ├── apps that reference this host:            │
 │    │   └── Status (project: Plaiiin)            │
 │    │                                            │
-│    └── host-agent (HOST_AGENT_NAME matches):     │
+│    └── host-agent (AGENT_NAME matches):          │
 │        ├── online: true                         │
 │        ├── cpu: 4 cores, 13% utilization        │
 │        ├── memory: 27% used                     │
@@ -178,7 +182,7 @@ catalog manifest from `/api/admin/agents/{name}/commands`.
 │    │   └── ...                                  │
 │    │                                            │
 │    └── host-agent: (none yet — deploy with      │
-│        HOST_AGENT_NAME=plaiiin-02 to attach)    │
+│        AGENT_NAME=plaiiin-02 to attach)         │
 └─────────────────────────────────────────────────┘
 ```
 

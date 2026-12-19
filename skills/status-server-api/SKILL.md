@@ -155,6 +155,7 @@ If this endpoint 404s you are on a build from before 2026-08-27.
 | `GET /api/untracked-issues` | Things failing that nobody has marked handled or muted — the natural triage queue. The same entries as `untrackedIssues` in the summary, without the checks of an agent the configuration does not list. |
 | `GET /api/presence` | Who is online. |
 | `GET /api/agents` | The agents, with their heartbeat data. |
+| `GET /api/admin/join` | The **join string** a new agent needs (`joinString`), `STATUS_ADMIN` or `INFRA_ADMIN`. It holds the join secret: do not paste it into a ticket or a chat. A new agent without it is refused and never shows up in `/api/agents`; see `status-server-ops` → `references/getting-started.md`, section 3. |
 | `GET /api/infrastructure/config` | The whole declared infrastructure — hosts, projects, dependencies, thresholds. |
 | `GET /api/infrastructure/types` · `GET /api/infrastructure/hosts` | Service-type catalog with param metadata; host names. |
 | `GET /api/capabilities` | Vocabularies, incl. `probeCatalog` — every installed probe id. |

@@ -40,7 +40,11 @@ Thymeleaf routes listed below will be removed once the SPA migration is complete
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/agents` | List all agents |
-| POST | `/api/agents/register` | Register a new agent |
+| POST | `/api/agents/register` | Register a new agent. Body `name`, `publicKey`, `joinSecret` (from the join string), optional `labels`, `location`. Answers `status: pending` or `approved`, or `error: join_refused` (secret missing or wrong, nothing stored), `join_rate_limited`, `join_too_many_pending` |
+| POST | `/api/server/challenge` | Public. The server signs a random challenge; the agent checks the answer against the server ID in its join string before it registers |
+| GET | `/api/admin/join` | Admin (`STATUS_ADMIN`, `INFRA_ADMIN`). The join string for a new agent: `joinString`, `serverId`, `baseUrl`, `baseUrlConfigured`, `secretRequired`, `pendingByIp` |
+| POST | `/api/admin/join/rotate` | Admin. Change the join secret; same answer as the GET. Agents already joined keep working |
+| POST | `/api/admin/join/reject-by-ip` | Admin. Body `{ip}`: reject every unconfirmed agent from that source address. Answers `{rejected}` |
 | POST | `/api/agents/{name}/heartbeat` | Agent heartbeat (returns pending commands) |
 | POST | `/api/agents/{name}/command-result` | Submit command result |
 | POST | `/api/agents/{name}/approve` | Approve pending agent |
