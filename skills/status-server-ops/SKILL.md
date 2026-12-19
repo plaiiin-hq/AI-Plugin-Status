@@ -726,6 +726,7 @@ Full detail: `references/credentials-store.md`.
 | Running, restarted by Docker in the last 2 minutes | WARNING | Nothing to set |
 | Restart policy cannot be read (the inspect call fails) | WARNING at least | Nothing to set |
 | Not running and nothing is supposed to keep it up: restart policy `no`, `on-failure` after exit code 0, or state `created` | OK | `stopped_state`: `ignore` (OK, the default), `warning` or `error` |
+| Running, its CPU and memory cannot be read (the stats call fails), from version `1.2.0` | WARNING at least | Nothing to set |
 | Running, none of the above | OK | |
 
 - ERROR is on the container's node, on its `State` and on the check itself, so a project `ref` to the container turns red.
