@@ -256,18 +256,20 @@ check has reported is a typo.
 > and were unreachable with an API key (a routing bug returned a 302 to the login form).
 > If `/api/infrastructure/config` 404s, you are on an older build — use the admin UI.
 
-### ⚠️ Renaming vs editing a probe
+### Editing a probe in place, and what a rename costs
 
-`ProbeScheduler.reload()` keys probes by id and reuses the existing `Probe` object when the
-name is unchanged:
+Since App-Status `2e9c727b` (2026-12-20) a changed setting takes effect with the save:
 
-```java
-if (existing != null && existing.getName().equals(pc.getName())) updated.put(id, existing);
-```
+| You change | What happens |
+|---|---|
+| `target:`, `port:`, `interval:`, `params:`, `agent:` or any other setting, same name | The check runs with it at once: about 5 s when the server runs it, up to about 30 s when an agent does. State, history and failure count stay. The save response lists it under `probes.changed` |
+| the **name** | It is a new check with an empty history, and the old one stays behind as a ghost (below) |
 
-So a probe whose **name is unchanged while its config changed keeps the old config**. Editing
-a `target:`, `port:` or `interval:` in place does nothing, silently, and the board keeps
-showing the old check passing. **Rename the probe** and it registers fresh.
+- So edit in place; rename only when it really is another check.
+- A wrong value is live at once too: it turns the check red, alerts people and leaves the outage in its history. Dry-run first.
+- **An older server keeps the OLD settings** of a check whose name did not change. Its save response says so in
+  `warnings` (`changed but kept its name`). Only there: rename the check, or restart the server.
+- **An older agent** on a new server gets the new setting, but first waits out the old interval.
 
 ### Ghost probes after a rename or delete
 
